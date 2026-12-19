@@ -1,6 +1,15 @@
-﻿# ALFA: Automated Lead & Financial Analysis
+# ALFA
 
-ALFA is a Streamlit-based workflow for processing annual report PDFs and populating transfer-pricing business development fact-sheet templates in Excel.
+Turn annual report PDFs into Excel fact sheets with Gemini extraction, Pydantic validation and a human review step.
+
+[Setup](#setup) · [Tests](tests/)
+
+```mermaid
+flowchart LR
+    A["Annual report"] --> B["Page selection"] --> C["Extraction"] --> D["Review"] --> E["Excel"]
+```
+
+**What happens to a reported value?** The [schema tests](tests/test_schemas.py) show how `1,234,567.89` becomes `1234567.89` while a dash stays missing. Review the extracted figures before exporting the [Excel template](BD_FactSheet_Template.xlsx).
 
 ## Overview
 
@@ -90,7 +99,7 @@ ALFA/
 ### 1. Clone the repository
 
 ```bash
-git clone <repo-url>
+git clone https://github.com/ApurvSharma05/ALFA.git
 cd ALFA
 ```
 
@@ -205,3 +214,5 @@ Developed as a business automation project for annual-report and transfer-pricin
 ## Disclaimer
 
 This project is a document-processing aid for preparation and review. It does not replace professional analysis, legal review, or accounting judgment.
+
+[Engineering review](docs/PROJECT_REVIEW.md)
