@@ -31,6 +31,19 @@ def _respond(ex, text):
     ex.client.models.generate_content.return_value = MagicMock(text=text)
 
 
+@pytest.mark.parametrize("mode", ["text", "vision"])
+def test_provider_errors_do_not_disclose_secrets(extractor, caplog, mode):
+    secret = "synthetic-provider-secret"
+    extractor.client.models.generate_content.side_effect = [
+        ConnectionError(secret), ValueError(secret)
+    ]
+    call = extractor.extract_from_text if mode == "text" else extractor.extract_from_pdf
+    result = call("sample", "Test Corp")
+    assert not result.success
+    assert secret not in result.error
+    assert secret not in caplog.text
+
+
 class TestValidation:
     def test_valid_payload_returned_validated(self, extractor):
         data = _make_minimal_data()

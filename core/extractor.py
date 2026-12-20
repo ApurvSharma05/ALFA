@@ -25,7 +25,6 @@ from tenacity import (
     retry,
     stop_after_attempt,
     wait_exponential,
-    before_sleep_log,
     retry_if_exception,
 )
 
@@ -33,6 +32,24 @@ from core.schemas import CompanyData
 from config.settings import get_system_prompt
 
 logger = logging.getLogger("alfa.extractor")
+
+
+def _log_retry(state):
+    logger.warning("Retrying Gemini request after attempt %d", state.attempt_number)
+
+
+def _provider_error(exc):
+    # Provider exceptions can contain request URLs, credentials and document text.
+    if isinstance(exc, genai_errors.APIError):
+        if exc.code in (401, 403):
+            return "Gemini access denied. Check the API key and model permissions."
+        if exc.code == 429:
+            return "Gemini quota exceeded. Check quota and retry later."
+        if isinstance(exc.code, int):
+            return f"Gemini request failed (HTTP {exc.code}). Check the model and request."
+    if _is_transient(exc):
+        return "Gemini connection failed. Check the network and retry."
+    return "Gemini extraction failed. Check the document and model configuration."
 
 
 # ---------------------------------------------------------------------------
@@ -120,7 +137,7 @@ class GeminiExtractor:
         retry=retry_if_exception(_is_transient),
         stop=stop_after_attempt(5),
         wait=wait_exponential(multiplier=1, min=2, max=30),
-        before_sleep=before_sleep_log(logger, logging.WARNING),
+        before_sleep=_log_retry,
         reraise=True,
     )
     def _call_text(self, prompt: str) -> str:
@@ -160,8 +177,8 @@ class GeminiExtractor:
             logger.error("[%s] JSON parse error: %s", company_name, exc)
             return ExtractionResult(company_name=company_name, error=f"JSON parse error: {exc}", mode="text")
         except Exception as exc:
-            logger.error("[%s] Text extraction failed: %s", company_name, exc, exc_info=True)
-            return ExtractionResult(company_name=company_name, error=str(exc), mode="text")
+            logger.error("[%s] Text extraction failed (%s)", company_name, type(exc).__name__)
+            return ExtractionResult(company_name=company_name, error=_provider_error(exc), mode="text")
 
     # ---- Vision-based extraction (scanned PDFs) ----
 
@@ -169,7 +186,7 @@ class GeminiExtractor:
         retry=retry_if_exception(_is_transient),
         stop=stop_after_attempt(5),
         wait=wait_exponential(multiplier=1, min=2, max=30),
-        before_sleep=before_sleep_log(logger, logging.WARNING),
+        before_sleep=_log_retry,
         reraise=True,
     )
     def _call_vision(self, uploaded_file, prompt: str) -> str:
@@ -214,12 +231,12 @@ class GeminiExtractor:
             logger.error("[%s] JSON parse error (vision): %s", company_name, exc)
             return ExtractionResult(company_name=company_name, error=f"JSON parse error: {exc}", mode="vision")
         except Exception as exc:
-            logger.error("[%s] Vision extraction failed: %s", company_name, exc, exc_info=True)
-            return ExtractionResult(company_name=company_name, error=str(exc), mode="vision")
+            logger.error("[%s] Vision extraction failed (%s)", company_name, type(exc).__name__)
+            return ExtractionResult(company_name=company_name, error=_provider_error(exc), mode="vision")
         finally:
             if uploaded_file is not None:
                 try:
                     self.client.files.delete(name=uploaded_file.name)
                     logger.debug("[%s] Cleaned up uploaded file", company_name)
                 except Exception:
-                    logger.warning("[%s] Failed to clean up uploaded file", company_name, exc_info=True)
+                    logger.warning("[%s] Failed to clean up uploaded file", company_name)

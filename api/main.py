@@ -218,9 +218,18 @@ async def fill(
 
         # Determine worksheet name.
         from openpyxl import load_workbook as _lw
-        wb_check = _lw(template_path)
-        sheet_name = body.sheet_name or wb_check.sheetnames[0]
-        wb_check.close()
+        try:
+            wb_check = _lw(template_path)
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail="Cannot read template. Upload a valid .xlsx workbook.") from exc
+        try:
+            if not wb_check.worksheets:
+                raise HTTPException(status_code=400, detail="Template contains no worksheets.")
+            sheet_name = body.sheet_name or wb_check.worksheets[0].title
+            if sheet_name not in wb_check.sheetnames:
+                raise HTTPException(status_code=400, detail="Worksheet not found in template.")
+        finally:
+            wb_check.close()
 
         mapping = FactSheetMapping()
         template_to_use = template_path

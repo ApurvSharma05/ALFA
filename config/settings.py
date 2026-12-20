@@ -39,7 +39,7 @@ class Settings:
     """Immutable application-wide settings."""
 
     # --- Gemini API ---
-    gemini_api_key: str = ""
+    gemini_api_key: str = field(default="", repr=False)
     gemini_model: str = "gemini-flash-latest"
 
     # --- Processing ---

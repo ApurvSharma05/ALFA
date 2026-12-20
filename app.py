@@ -72,12 +72,13 @@ settings = load_settings()
 with st.sidebar:
     st.header("Settings", anchor=False)
 
-    api_key = st.text_input(
+    key_override = st.text_input(
         "Gemini API key",
-        value=settings.gemini_api_key,
         type="password",
+        placeholder="Using server key" if settings.gemini_api_key else "Enter your key",
         help="Get a key at https://aistudio.google.com/",
     )
+    api_key = key_override.strip() or settings.gemini_api_key
     model_choice = st.text_input("Model", value=settings.gemini_model)
     max_workers = st.slider(
         "Concurrency",
@@ -179,7 +180,7 @@ if st.button(
     st.session_state["phase"] = "extract"
     st.session_state["processing_complete"] = False
 
-    extractor = GeminiExtractor(api_key=api_key, model=model_choice)
+    extractor = GeminiExtractor(api_key=api_key, model=model_choice, prompt_path=settings.skill_prompt_path)
     total = len(pdf_files)
     progress_bar = st.progress(0, text="Initializing...")
 
@@ -219,8 +220,8 @@ if st.button(
                         st.session_state["extraction_results"][company] = result["data"]
                     st.session_state["extraction_modes"][company] = result.get("mode", "unknown")
                 except Exception as exc:
-                    logger.error("[%s] Unexpected error: %s", company, exc, exc_info=True)
-                    st.session_state["extraction_errors"][company] = str(exc)
+                    logger.error("[%s] Extraction failed (%s)", company, type(exc).__name__)
+                    st.session_state["extraction_errors"][company] = "Extraction failed. Check the PDF and retry."
 
     progress_bar.progress(1.0, text="Extraction complete!")
     st.session_state["phase"] = "review"
